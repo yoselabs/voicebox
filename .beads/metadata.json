@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "voicebox",
+  "project_id": "2e2178e3-5d1f-4605-bd1e-1a284a2e88ee"
+}
