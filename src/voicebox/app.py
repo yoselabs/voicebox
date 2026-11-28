@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import shutil
 import socket
 from typing import TYPE_CHECKING
@@ -13,14 +14,15 @@ from starlette.applications import Starlette
 from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from voicebox.runner import Runner
+from voicebox.runner import FINAL, Runner
 from voicebox.spec import Spec, SpecError
-from voicebox.store import TERMINAL, BadRefError, Store
+from voicebox.store import BadRefError, Store
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Callable
     from pathlib import Path
 
+    from any_work import RetryPolicy
     from starlette.requests import Request
     from starlette.responses import Response
     from starlette.types import ASGIApp
@@ -37,7 +39,7 @@ class Api:
 
     def job_id(self, request: Request) -> str | None:
         job_id = str(request.path_params["job_id"])
-        return job_id if self.store.exists(job_id) else None
+        return job_id if self.runner.exists(job_id) else None
 
     async def health(self, _: Request) -> Response:
         free = round(shutil.disk_usage(self.store.home).free / 1e9, 1)
@@ -66,22 +68,25 @@ class Api:
         missing = sorted({r.sha256 for r in spec.refs.values() if not self.store.has_ref(r.sha256)})
         if missing:
             return JSONResponse({"error": "reference voices not uploaded", "missing": missing}, status_code=409)
-        job_id = self.store.create(spec)
-        self.runner.submit(job_id)
+        job_id = self.runner.submit(spec)
         return JSONResponse({"id": job_id}, status_code=202)
 
     async def listing(self, _: Request) -> Response:
-        return JSONResponse(self.store.listing())
+        return JSONResponse(self.runner.listing())
 
     async def status(self, request: Request) -> Response:
         job_id = self.job_id(request)
-        return JSONResponse(self.store.state(job_id)) if job_id else JSONResponse(NOT_FOUND, status_code=404)
+        if job_id is None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        st = self.runner.status(job_id)
+        assert st is not None  # noqa: S101 - exists() just said so
+        return JSONResponse({"id": job_id, "state": st.state, "done": st.done, "total": st.total, "error": st.error, "turns": st.turns})
 
     async def events(self, request: Request) -> Response:
         job_id = self.job_id(request)
         if job_id is None:
             return JSONResponse(NOT_FOUND, status_code=404)
-        return StreamingResponse(follow(self.store, job_id), media_type="application/x-ndjson")
+        return StreamingResponse(follow(self.store, self.runner, job_id), media_type="application/x-ndjson")
 
     async def clip(self, request: Request) -> Response:
         job_id = self.job_id(request)
@@ -94,10 +99,11 @@ class Api:
         job_id = self.job_id(request)
         if job_id is None:
             return JSONResponse(NOT_FOUND, status_code=404)
-        state = self.store.state(job_id)["state"]
-        if state != "done":
-            return JSONResponse({"error": "not done", "state": state}, status_code=409)
-        return FileResponse(self.store.pack(job_id), media_type="application/gzip")
+        st = self.runner.status(job_id)
+        assert st is not None  # noqa: S101 - exists() just said so
+        if st.state != "done":
+            return JSONResponse({"error": "not done", "state": st.state}, status_code=409)
+        return FileResponse(self.store.pack(job_id, st.turns), media_type="application/gzip")
 
     async def cancel(self, request: Request) -> Response:
         job_id = self.job_id(request)
@@ -106,13 +112,13 @@ class Api:
         return JSONResponse({"state": self.runner.cancel(job_id)}, status_code=202)
 
 
-def build(store: Store, token: str, command: Callable[[Path], list[str]], *, jobs: int = 1, env: dict[str, str] | None = None) -> ASGIApp:
-    runner = Runner(store, command, jobs=jobs, env=env)
+def build(store: Store, token: str, command: Callable[[Path], list[str]], *, jobs: int = 1, retry: RetryPolicy, env: dict[str, str] | None = None) -> ASGIApp:
+    runner = Runner(store, command, jobs=jobs, retry=retry, env=env)
     api = Api(store, runner)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Starlette) -> AsyncGenerator[None]:
-        store.recover()
+        store.purge()
         runner.start()
         yield
         await runner.stop()
@@ -132,19 +138,16 @@ def build(store: Store, token: str, command: Callable[[Path], list[str]], *, job
     return tg.StaticTokenGate(Starlette(routes=routes, lifespan=lifespan), token, header="X-Token")
 
 
-async def follow(store: Store, job_id: str) -> AsyncIterator[bytes]:
+async def follow(store: Store, runner: Runner, job_id: str) -> AsyncIterator[bytes]:
     """The job's events from the start, then live, until it is in a final state and everything is sent."""
-    path = store.job_dir(job_id) / "events.ndjson"
-    pos = 0
+    log = store.events(job_id)
+    cursor = 0
     while True:
-        final = store.state(job_id)["state"] in TERMINAL  # read before the file, so the last events are not missed
-        with path.open("rb") as f:
-            f.seek(pos)
-            chunk = f.read()
-        whole = chunk[: chunk.rfind(b"\n") + 1]
-        if whole:
-            pos += len(whole)
-            yield whole
+        row = runner.work.state(job_id)  # read before the log, so the last events are not missed
+        final = row is None or row.state in FINAL
+        entries, cursor = log.read_from(cursor)
+        if entries:
+            yield b"".join(json.dumps(e.data, ensure_ascii=False).encode() + b"\n" for e in entries)
         elif final:
             return
         else:

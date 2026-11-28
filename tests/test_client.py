@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import uvicorn
+from any_work import NoRetry
 
 from voicebox import cli
 from voicebox.app import build
@@ -30,7 +31,7 @@ TOKEN = "t0ken"  # noqa: S105
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     home = tmp_path / "home"
     monkeypatch.setenv("VOICEBOX_HOME", str(home))
-    app = build(Store(home), TOKEN, worker_command("fake"), env=dict(os.environ))
+    app = build(Store(home), TOKEN, worker_command("fake"), retry=NoRetry(), env=dict(os.environ))
     config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     srv = uvicorn.Server(config)
     thread = threading.Thread(target=srv.run, daemon=True)

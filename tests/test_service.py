@@ -13,6 +13,7 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
+from any_work import Fixed, NoRetry
 from starlette.testclient import TestClient
 
 from voicebox import renderers, worker
@@ -42,7 +43,7 @@ def job(*texts: str, delay: float = 0) -> dict[str, object]:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
     store = Store(tmp_path)
-    app = build(store, TOKEN, worker_command("fake"), jobs=1, env=dict(os.environ))
+    app = build(store, TOKEN, worker_command("fake"), jobs=1, retry=NoRetry(), env=dict(os.environ))
     with TestClient(app, headers={"X-Token": TOKEN}) as c:
         c.put(f"/refs/{SHA}", content=REF)
         yield c
@@ -60,7 +61,7 @@ def wait_for(client: TestClient, job_id: str, states: set[str], timeout: float =
 
 
 def test_bad_token_is_refused(tmp_path: Path) -> None:
-    app = build(Store(tmp_path), TOKEN, worker_command("fake"))
+    app = build(Store(tmp_path), TOKEN, worker_command("fake"), retry=NoRetry())
     with TestClient(app) as c:
         assert c.get("/health").status_code == 401
         assert c.get("/health", headers={"X-Token": "nope"}).status_code == 401
@@ -148,7 +149,7 @@ def test_cancel_queued_job_never_runs(client: TestClient) -> None:
 
 def test_failed_worker_reports_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
-    app = build(Store(tmp_path), TOKEN, worker_command("nonesuch"), env=dict(os.environ))
+    app = build(Store(tmp_path), TOKEN, worker_command("nonesuch"), retry=NoRetry(), env=dict(os.environ))
     with TestClient(app, headers={"X-Token": TOKEN}) as c:
         c.put(f"/refs/{SHA}", content=REF)
         job_id = c.post("/jobs", json=job("x")).json()["id"]
@@ -167,21 +168,29 @@ def test_unknown_job_is_404(client: TestClient) -> None:
     assert client.delete("/jobs/nope").status_code == 404
 
 
-def test_listing_and_restart_recovery(tmp_path: Path) -> None:
-    store = Store(tmp_path)
-    spec = Spec.parse(job("x"))
-    job_id = store.create(spec)
-    store.set_state(job_id, state="running")
-    store.recover()
-    assert store.state(job_id)["state"] == "failed"
-    assert [row["id"] for row in store.listing()] == [job_id]
+def test_listing_shows_every_job(client: TestClient) -> None:
+    job_id = client.post("/jobs", json=job("x")).json()["id"]
+    wait_for(client, job_id, {"done"})
+    assert [row["id"] for row in client.get("/jobs").json()] == [job_id]
+
+
+def test_failed_job_is_tried_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
+    app = build(Store(tmp_path), TOKEN, worker_command("nonesuch"), retry=Fixed(max_attempts=2, seconds=0.1), env=dict(os.environ))
+    with TestClient(app, headers={"X-Token": TOKEN}) as c:
+        c.put(f"/refs/{SHA}", content=REF)
+        job_id = c.post("/jobs", json=job("x")).json()["id"]
+        wait_for(c, job_id, {"failed"})
+        events = [json.loads(line) for line in c.get(f"/jobs/{job_id}/events").text.splitlines()]
+        assert [e["kind"] for e in events].count("attempt") == 2
 
 
 def test_worker_renders_in_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
     store = Store(tmp_path)
     store.put_ref(SHA, REF)
-    job_id = store.create(Spec.parse(job("hello")))
+    job_id = store.new_job_id()
+    store.create(job_id, Spec.parse(job("hello")))
     assert worker.main([str(store.job_dir(job_id)), "--renderer", "fake"]) == 0
     kinds = [json.loads(line)["kind"] for line in capsys.readouterr().out.splitlines()]
     assert kinds == ["turn_start", "turn"]
