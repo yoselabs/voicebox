@@ -7,6 +7,8 @@ dependencies = []
 
 [project.optional-dependencies]
 server = [
+    "any-speech[tts]",
+    "numpy",
     "starlette>=1.10.0",
     "uvicorn>=0.55.0",
     "stream-proc",
@@ -26,6 +28,7 @@ packages = ["src/voicebox"]
 
 [tool.ruff]
 line-length = 160
+cache-dir = ".cache/ruff"
 
 [tool.ruff.lint]
 select = ["A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "C90", "DTZ", "E", "EM", "ERA", "F", "FA", "FBT", "FLY", "FURB", "G", "I", "ICN", "INP", "ISC", "LOG", "N", "PERF", "PIE", "PLC", "PLE", "PLR", "PLW", "PLW1514", "PTH", "PYI", "RET", "RSE", "RUF", "S", "SIM", "SLF", "T10", "T20", "TC", "TID", "TRY", "UP", "W"]
@@ -73,11 +76,12 @@ dev = [
 required-version = ">=0.13.0"
 
 [tool.uv.sources]
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "blueprint-v0.19.1" }
-asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "blueprint-v0.19.1" }
-any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", tag = "blueprint-v0.19.1" }
-any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", tag = "blueprint-v0.19.1" }
-blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "blueprint-v0.19.1" }
+any-speech = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-speech", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
+asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
+any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
+any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", rev = "9c16e22c09d90aacacedb21ccccdac67a45a3d86" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -98,6 +102,7 @@ preset = "strict"
 skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache"
 
 [tool.coverage.run]
+data_file = ".cache/coverage"
 branch = true
 source = ["src"]
 omit = ["*/tests/*"]
