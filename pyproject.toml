@@ -3,12 +3,19 @@ name = "voicebox"
 version = "0.1.0"
 description = "Render queue for Apple Silicon speech synthesis (Fish Drama 3 on MLX): submit, status, cancel, live log."
 requires-python = ">=3.12"
-dependencies = [
+dependencies = []
+
+[project.optional-dependencies]
+server = [
     "starlette>=1.10.0",
     "uvicorn>=0.55.0",
     "stream-proc",
     "asgi-token-gate",
 ]
+
+[project.scripts]
+voicebox = "voicebox.cli:main"
+voicebox-server = "voicebox.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -43,6 +50,7 @@ test-file = 800
 
 [dependency-groups]
 dev = [
+    "voicebox[server]",
     "any-gate",
     "any-gate-python",
     "pytest-timeout>=2,<3",

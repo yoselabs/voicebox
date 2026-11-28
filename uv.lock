@@ -762,7 +762,9 @@ wheels = [
 name = "voicebox"
 version = "0.1.0"
 source = { editable = "." }
-dependencies = [
+
+[package.optional-dependencies]
+server = [
     { name = "asgi-token-gate" },
     { name = "starlette" },
     { name = "stream-proc" },
@@ -787,15 +789,17 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
     { name = "rust-just" },
+    { name = "voicebox", extra = ["server"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.19.1" },
-    { name = "starlette", specifier = ">=1.10.0" },
-    { name = "stream-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=blueprint-v0.19.1" },
-    { name = "uvicorn", specifier = ">=0.55.0" },
+    { name = "asgi-token-gate", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=blueprint-v0.19.1" },
+    { name = "starlette", marker = "extra == 'server'", specifier = ">=1.10.0" },
+    { name = "stream-proc", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fstream-proc&tag=blueprint-v0.19.1" },
+    { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.55.0" },
 ]
+provides-extras = ["server"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -815,4 +819,5 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.6,<4" },
     { name = "ruff", specifier = "==0.17.0" },
     { name = "rust-just", specifier = ">=1.58,<2" },
+    { name = "voicebox", extras = ["server"] },
 ]
