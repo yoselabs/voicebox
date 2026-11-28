@@ -1,6 +1,6 @@
 [project]
 name = "voicebox"
-version = "0.1.0"
+version = "0.2.0"
 description = "Render queue for Apple Silicon speech synthesis (Fish Drama 3 on MLX): submit, status, cancel, live log."
 requires-python = ">=3.12"
 dependencies = []
