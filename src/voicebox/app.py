@@ -1,0 +1,151 @@
+"""The HTTP surface: submit, list, status, live events, clips, cancel, health. Starlette behind one token."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import shutil
+import socket
+from typing import TYPE_CHECKING
+
+import asgi_token_gate as tg
+from starlette.applications import Starlette
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.routing import Route
+
+from voicebox.runner import Runner
+from voicebox.spec import Spec, SpecError
+from voicebox.store import TERMINAL, BadRefError, Store
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable
+    from pathlib import Path
+
+    from starlette.requests import Request
+    from starlette.responses import Response
+    from starlette.types import ASGIApp
+
+MAX_REF_BYTES = 64 * 2**20
+POLL = 0.2
+NOT_FOUND = {"error": "not found"}
+
+
+class Api:
+    def __init__(self, store: Store, runner: Runner) -> None:
+        self.store = store
+        self.runner = runner
+
+    def job_id(self, request: Request) -> str | None:
+        job_id = str(request.path_params["job_id"])
+        return job_id if self.store.exists(job_id) else None
+
+    async def health(self, _: Request) -> Response:
+        free = round(shutil.disk_usage(self.store.home).free / 1e9, 1)
+        return JSONResponse(
+            {"host": socket.gethostname(), "slots": self.runner.slots, "running": self.runner.running, "queued": self.runner.queued, "disk_free_gb": free}
+        )
+
+    async def ref_head(self, request: Request) -> Response:
+        return JSONResponse({}, status_code=200 if self.store.has_ref(str(request.path_params["sha"])) else 404)
+
+    async def ref_put(self, request: Request) -> Response:
+        body = await request.body()
+        if len(body) > MAX_REF_BYTES:
+            return JSONResponse({"error": "reference too large"}, status_code=413)
+        try:
+            self.store.put_ref(str(request.path_params["sha"]), body)
+        except BadRefError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"ok": True}, status_code=201)
+
+    async def submit(self, request: Request) -> Response:
+        try:
+            spec = Spec.parse(await request.json())
+        except (SpecError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        missing = sorted({r.sha256 for r in spec.refs.values() if not self.store.has_ref(r.sha256)})
+        if missing:
+            return JSONResponse({"error": "reference voices not uploaded", "missing": missing}, status_code=409)
+        job_id = self.store.create(spec)
+        self.runner.submit(job_id)
+        return JSONResponse({"id": job_id}, status_code=202)
+
+    async def listing(self, _: Request) -> Response:
+        return JSONResponse(self.store.listing())
+
+    async def status(self, request: Request) -> Response:
+        job_id = self.job_id(request)
+        return JSONResponse(self.store.state(job_id)) if job_id else JSONResponse(NOT_FOUND, status_code=404)
+
+    async def events(self, request: Request) -> Response:
+        job_id = self.job_id(request)
+        if job_id is None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return StreamingResponse(follow(self.store, job_id), media_type="application/x-ndjson")
+
+    async def clip(self, request: Request) -> Response:
+        job_id = self.job_id(request)
+        path = self.store.clip(job_id, str(request.path_params["turn"])) if job_id else None
+        if path is None or not path.exists():
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return FileResponse(path, media_type="audio/wav")
+
+    async def result(self, request: Request) -> Response:
+        job_id = self.job_id(request)
+        if job_id is None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        state = self.store.state(job_id)["state"]
+        if state != "done":
+            return JSONResponse({"error": "not done", "state": state}, status_code=409)
+        return FileResponse(self.store.pack(job_id), media_type="application/gzip")
+
+    async def cancel(self, request: Request) -> Response:
+        job_id = self.job_id(request)
+        if job_id is None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return JSONResponse({"state": self.runner.cancel(job_id)}, status_code=202)
+
+
+def build(store: Store, token: str, command: Callable[[Path], list[str]], *, jobs: int = 1, env: dict[str, str] | None = None) -> ASGIApp:
+    runner = Runner(store, command, jobs=jobs, env=env)
+    api = Api(store, runner)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: Starlette) -> AsyncGenerator[None]:
+        store.recover()
+        runner.start()
+        yield
+        await runner.stop()
+
+    routes = [
+        Route("/health", api.health),
+        Route("/refs/{sha}", api.ref_head, methods=["HEAD"]),
+        Route("/refs/{sha}", api.ref_put, methods=["PUT"]),
+        Route("/jobs", api.submit, methods=["POST"]),
+        Route("/jobs", api.listing, methods=["GET"]),
+        Route("/jobs/{job_id}", api.status, methods=["GET"]),
+        Route("/jobs/{job_id}", api.cancel, methods=["DELETE"]),
+        Route("/jobs/{job_id}/events", api.events),
+        Route("/jobs/{job_id}/clips/{turn}.wav", api.clip),
+        Route("/jobs/{job_id}/result", api.result),
+    ]
+    return tg.StaticTokenGate(Starlette(routes=routes, lifespan=lifespan), token, header="X-Token")
+
+
+async def follow(store: Store, job_id: str) -> AsyncIterator[bytes]:
+    """The job's events from the start, then live, until it is in a final state and everything is sent."""
+    path = store.job_dir(job_id) / "events.ndjson"
+    pos = 0
+    while True:
+        final = store.state(job_id)["state"] in TERMINAL  # read before the file, so the last events are not missed
+        with path.open("rb") as f:
+            f.seek(pos)
+            chunk = f.read()
+        whole = chunk[: chunk.rfind(b"\n") + 1]
+        if whole:
+            pos += len(whole)
+            yield whole
+        elif final:
+            return
+        else:
+            await asyncio.sleep(POLL)
