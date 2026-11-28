@@ -6,6 +6,8 @@ import hashlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tarfile
 import time
 from typing import TYPE_CHECKING
@@ -190,3 +192,9 @@ def test_unknown_renderer_name_is_refused() -> None:
     with pytest.raises(ValueError, match="unknown renderer"):
         renderers.load("nonesuch")
     assert isinstance(renderers.load("fake"), renderers.FakeRenderer)
+
+
+def test_worker_help_exits_zero() -> None:
+    done = subprocess.run([sys.executable, "src/voicebox/worker.py", "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0
+    assert "job_dir" in done.stdout
