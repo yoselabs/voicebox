@@ -23,7 +23,12 @@ def speech(*, diarize: bool) -> Speech:
     env, home = dict(os.environ), Path.home()
     if os.environ.get("VOICEBOX_TRANSCRIBER") == "fake":
         return _fake(diarize=diarize, home=home)
-    return default_speech(diarizer=default_diarizer(env=env, home=home) if diarize else None, env=env, home=home)
+    from voicebox.drama3 import slots_root  # noqa: PLC0415
+
+    diarizer = default_diarizer(env=env, home=home) if diarize else None
+    root = slots_root()
+    root.mkdir(parents=True, exist_ok=True)
+    return default_speech(diarizer=diarizer, leases_root=root, env=env, home=home)
 
 
 def _fake(*, diarize: bool, home: Path) -> Speech:

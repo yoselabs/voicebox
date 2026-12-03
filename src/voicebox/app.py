@@ -17,7 +17,6 @@ from starlette.routing import Route
 from voicebox.runner import FINAL, Runner
 from voicebox.spec import SpecError, TranscribeSpec, parse_job
 from voicebox.store import BadRefError, Store
-from voicebox.view import agent_view
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Callable
@@ -116,7 +115,7 @@ class Api:
             transcript = self.store.transcript(job_id)
             if request.query_params.get("format") == "json":
                 return JSONResponse(transcript.to_json())
-            return PlainTextResponse(agent_view(transcript), media_type="text/markdown; charset=utf-8")
+            return PlainTextResponse(transcript.to_agent_text(), media_type="text/markdown; charset=utf-8")
         return FileResponse(self.store.pack(job_id, st.turns), media_type="application/gzip")
 
     async def cancel(self, request: Request) -> Response:
