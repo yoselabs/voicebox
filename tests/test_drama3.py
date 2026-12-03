@@ -1,4 +1,4 @@
-"""The real renderer's glue, with any-speech's scripted synthesizer instead of the model."""
+"""The real renderer's glue, with any-tts's scripted synthesizer instead of the model."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import wave
 from typing import TYPE_CHECKING
 
 import numpy as np
-from any_speech import Clip
-from any_speech.testing import FakeSynthesizer
+from any_tts import Clip
+from any_tts.testing import FakeSynthesizer
 
 from voicebox.drama3 import Drama3Renderer
 from voicebox.renderers import Request

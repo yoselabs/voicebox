@@ -1,13 +1,14 @@
 [project]
 name = "voicebox"
-version = "0.2.0"
+version = "0.3.0"
 description = "Render queue for Apple Silicon speech synthesis (Fish Drama 3 on MLX): submit, status, cancel, live log."
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 server = [
-    "any-speech[tts]",
+    "any-tts[fish,whisper]",
+    "any-stt",
     "numpy",
     "starlette>=1.10.0",
     "uvicorn>=0.55.0",
@@ -57,8 +58,8 @@ test-file = 800
 [dependency-groups]
 dev = [
     "voicebox[server]",
-    "any-gate",
-    "any-gate-python",
+    "gate-runner",
+    "gate-runner-python",
     "pytest-timeout>=2,<3",
     "blueprint",
     "codespell>=2.3,<3",
@@ -67,27 +68,30 @@ dev = [
     "import-linter>=2.15,<3",
     "prek>=0.5,<1",
     "pyrefly==1.3.2",
-    "pytest>=8,<9",
-    "pytest-asyncio>=0.24,<1",
+    "pytest>=9.0.3,<9.2",
+    "pytest-asyncio>=1.3,<2",
     "pytest-cov>=6,<8",
     "pytest-xdist>=3.6,<4",
     "ruff==0.17.0",
     "rust-just>=1.58,<2",
+    "pip-audit>=2.10.1",
 ]
 
 [tool.uv]
 required-version = ">=0.13.0"
 
 [tool.uv.sources]
-any-speech = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-speech", tag = "blueprint-v0.22.0" }
-atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "blueprint-v0.22.0" }
-jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "blueprint-v0.22.0" }
-any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "blueprint-v0.22.0" }
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "blueprint-v0.22.0" }
-asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "blueprint-v0.22.0" }
-any-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate", tag = "blueprint-v0.22.0" }
-any-gate-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-gate-python", tag = "blueprint-v0.22.0" }
-blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "blueprint-v0.22.0" }
+any-tts = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-tts", tag = "blueprint-v0.33.0" }
+any-stt = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-stt", tag = "blueprint-v0.33.0" }
+any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "blueprint-v0.33.0" }
+atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "blueprint-v0.33.0" }
+jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "blueprint-v0.33.0" }
+any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "blueprint-v0.33.0" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "blueprint-v0.33.0" }
+asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "blueprint-v0.33.0" }
+gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "blueprint-v0.33.0" }
+gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "blueprint-v0.33.0" }
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "blueprint-v0.33.0" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -141,3 +145,6 @@ reads = ["src"]
 
 [tool.deptry]
 known_first_party = ["voicebox"]
+# any_stt is imported only for the Transcriber type under TYPE_CHECKING, which deptry does not count as use.
+[tool.deptry.per_rule_ignores]
+DEP002 = ["any-stt"]

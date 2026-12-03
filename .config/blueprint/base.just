@@ -6,10 +6,10 @@
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
-# checked (any-gate), so the pre-push hook does not run it again on that tree.
+# checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "arch") check-extra
-    uv run python -m any_gate passed --gate check
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch") check-extra
+    uv run python -m gate_runner passed --gate check
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -19,7 +19,7 @@ check-extra:
 # Notes the working tree as the gate starts, for `check` to record when it passes.
 [private]
 gate-start:
-    uv run python -m any_gate start
+    uv run python -m gate_runner start
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
@@ -37,12 +37,12 @@ beads-lint:
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
 
-# Runs the gate's steps at once (`any-gate steps`): each into its own log, then one timing line and the log of every step that
+# Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m any_gate steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --runner {{ just_executable() }} {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -50,7 +50,7 @@ steps +names:
 blueprint:
     uv run blueprint gate blueprint --repo .
 
-# Secrets in the code this branch changed: gitleaks (pinned in mise.toml) over the commits since the upstream merge-base plus the staged,
+# Secrets in the code this branch changed: gitleaks (pinned in .config/mise.toml) over the commits since the upstream merge-base plus the staged,
 # unstaged and untracked work. The commit hook scans only the index and a hook can be skipped; this is the enforcement.
 [group('gate')]
 secrets:
@@ -72,7 +72,22 @@ preset:
 render:
     uv run blueprint gate render --repo . --check
 
-# The pinned tools (mise.toml, locked by mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
+# What this machine has against what the repo pins: the version of every pinned tool, then one line per missing piece. One short command in place of probing
+# PATH tool by tool (shelf-49i). Exit 1 when anything is missing; the fix for a missing pin is `just tools`.
+[group('gate')]
+doctor:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    rc=0
+    for cmd in git just uv mise; do command -v "$cmd" >/dev/null || { echo "missing: $cmd is not on PATH"; rc=1; }; done
+    command -v mise >/dev/null || exit 1
+    export MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise"
+    mise ls --current
+    missing=$(mise ls --missing)
+    [ -z "$missing" ] || { echo "missing pinned tools (run just tools):"; echo "$missing"; rc=1; }
+    exit "$rc"
+
+# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked

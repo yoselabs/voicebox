@@ -1,4 +1,4 @@
-"""The real renderer: Fish Drama 3 through any-speech, with its onset retry and its heard-right check (Whisper)."""
+"""The real renderer: Fish Drama 3 through any-tts, with its onset retry and its heard-right check (Whisper)."""
 
 from __future__ import annotations
 
@@ -7,14 +7,15 @@ import wave
 from typing import TYPE_CHECKING
 
 import numpy as np
-from any_speech import Reference
-from any_speech.adapters import FishDrama3, WhisperMlx
-from any_speech.take import PaceBook, said_right, take
+from any_tts import Reference
+from any_tts.adapters import FishDrama3, WhisperMlx
+from any_tts.take import PaceBook, said_right, take
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from any_speech import Clip, Synthesizer, Transcriber
+    from any_stt import Transcriber
+    from any_tts import Clip, Synthesizer
 
     from voicebox.renderers import Request
 
