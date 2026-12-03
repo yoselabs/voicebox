@@ -58,6 +58,13 @@ deps scope="changed":
 stdlib-shadow:
     uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}
 
+# Every tracked Python file is one the type checker and the linter both report on: a planted defect appended to a temp copy of each file
+# must be reported by pyrefly and ruff (a too-wide exclude, an `ignore-errors` header or a rule ignored per file makes a file the gate
+# passes unread). The repo's reasoned exceptions: .config/blind-spots/allow.toml. The repo itself is never written to.
+[group('gate')]
+blind-spots:
+    uv run python -I -m blueprint.blind_spots --repo {{ justfile_directory() }}
+
 # No locked dependency has a known vulnerability, except those .config/dep-audit/exceptions.toml allows until a date (each with a reason
 # and an `until`; one no longer reported fails too). `check` runs it when uv.lock or a pyproject.toml changed; `check-all` always. Needs
 # the network: offline it says so and passes without recording the tree. pip-audit is a dev dependency (`uv add --dev pip-audit`).
@@ -83,7 +90,7 @@ sync:
     uv sync
 
 # The import graph against the contracts in [tool.importlinter] (pyproject.toml) or `.importlinter`. A violation prints the importing line.
-# Rendered only when the repo declares contracts: the node twin of this slot is `ui-arch` (dependency-cruiser).
+# Rendered only when the repo declares contracts: the node twin of this slot is `arch` in the node folder's module (dependency-cruiser).
 [group('gate')]
 arch:
     uv run lint-imports --cache-dir {{ justfile_directory() }}/.cache/import_linter

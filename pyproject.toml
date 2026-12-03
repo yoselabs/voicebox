@@ -39,6 +39,8 @@ ignore = ["ANN401", "ISC001", "PLR0913", "PLR2004", "S603", "S607", "TRY003"]
 
 [tool.pyrefly.errors]
 deprecated = "error"
+explicit-any = "error"
+unused-coroutine = "error"
 missing-super-call = "error"
 no-any-return-explicit = "error"
 no-any-return-implicit = "error"
@@ -80,16 +82,16 @@ dev = [
 required-version = ">=0.13.0"
 
 [tool.uv.sources]
-any-tts = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-tts", tag = "any-tts-v0.2.0" }
-any-stt = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-stt", tag = "any-tts-v0.2.0" }
-any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "any-tts-v0.2.0" }
-atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "any-tts-v0.2.0" }
-jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "any-tts-v0.2.0" }
-any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "any-tts-v0.2.0" }
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "any-tts-v0.2.0" }
-gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "any-tts-v0.2.0" }
-gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "any-tts-v0.2.0" }
-blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "any-tts-v0.2.0" }
+any-tts = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-tts", tag = "gate-runner-v0.13.0" }
+any-stt = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-stt", tag = "gate-runner-v0.13.0" }
+any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "gate-runner-v0.13.0" }
+atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "gate-runner-v0.13.0" }
+jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "gate-runner-v0.13.0" }
+any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "gate-runner-v0.13.0" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "gate-runner-v0.13.0" }
+gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "gate-runner-v0.13.0" }
+gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "gate-runner-v0.13.0" }
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "gate-runner-v0.13.0" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

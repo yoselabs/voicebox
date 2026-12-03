@@ -5,10 +5,13 @@
 #
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
+set minimum-version := '1.58.0'
+
+
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "blind-spots" "arch") check-extra
     uv run python -m gate_runner passed --gate check
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
