@@ -36,13 +36,13 @@ if TYPE_CHECKING:
 
     from any_work import Claimed
 
-    from voicebox.spec import Spec
+    from voicebox.spec import Job
     from voicebox.store import Store
 
 GRACE = 3.0
 TAIL = 20
 POLL = 0.2
-KIND = "render"
+KINDS = ("speak", "transcribe")  # the work-table kind of a job is its spec kind; each has its own lane
 FINAL = {State.DONE: "done", State.PERMANENT: "failed", State.QUARANTINED: "failed", State.CANCELLED: "cancelled"}
 
 
@@ -62,14 +62,19 @@ class Status:
     turns: dict[str, str]
 
 
-def status_of(row: Row, events: list[dict[str, object]], spec: Spec) -> Status:
-    """Where a job is: any-work says queued, running or final; the events of the latest attempt say which turns are done."""
-    turns = dict.fromkeys((t.id for t in spec.turns), "queued")
+def status_of(row: Row, events: list[dict[str, object]], spec: Job) -> Status:
+    """Where a job is: any-work says queued, running or final; the events of the latest attempt say which turns are done.
+
+    A transcribe job has one unit, `transcript`, done when its event arrives."""
+    units = ("transcript",) if spec.kind == "transcribe" else tuple(t.id for t in spec.turns)  # type: ignore[union-attr]
+    turns = dict.fromkeys(units, "queued")
     for event in events:
         if event["kind"] == "attempt":
             turns = dict.fromkeys(turns, "queued")
         elif event["kind"] == "turn":
             turns[str(event["id"])] = "done"
+        elif event["kind"] == "transcript":
+            turns["transcript"] = "done"
     state = FINAL.get(row.state) or ("running" if row.state is State.CLAIMED else "queued")
     if state == "running" and row.cancel_requested:
         state = "cancelling"
@@ -77,16 +82,25 @@ def status_of(row: Row, events: list[dict[str, object]], spec: Spec) -> Status:
 
 
 class Runner:
-    def __init__(self, store: Store, command: Callable[[Path], list[str]], *, jobs: int = 1, retry: RetryPolicy, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        store: Store,
+        command: Callable[[Path], list[str]],
+        *,
+        jobs: int = 1,
+        transcribe_jobs: int = 2,
+        retry: RetryPolicy,
+        env: dict[str, str] | None = None,
+    ) -> None:
         self.store = store
         self._retry = retry
         self._work: Work | None = None
-        self.slots = jobs
+        self.lanes = {"speak": jobs, "transcribe": transcribe_jobs}
         self._command = command
         self._env = env
         self._wake = Wake()
         self._stop = asyncio.Event()
-        self._task: asyncio.Task[None] | None = None
+        self._tasks: list[asyncio.Task[None]] = []
         self.running = 0
 
     @property
@@ -101,20 +115,21 @@ class Runner:
         return self.work.progress().by_status[WorkStatus.PENDING]
 
     def start(self) -> None:
-        self._task = asyncio.create_task(
-            drain(self.work, self._handle, concurrency=self.slots, idle_exit_s=None, poll_s=POLL, wake=self._wake, stop=self._stop)
-        )
+        self._tasks = [
+            asyncio.create_task(drain(self.work, self._handle, concurrency=n, kind=kind, idle_exit_s=None, poll_s=POLL, wake=self._wake, stop=self._stop))
+            for kind, n in self.lanes.items()
+            if n > 0
+        ]
 
     async def stop(self) -> None:
         self._stop.set()
-        if self._task is not None:
-            await self._task
+        await asyncio.gather(*self._tasks)
 
-    def submit(self, spec: Spec) -> str:
+    def submit(self, spec: Job) -> str:
         job_id = self.store.new_job_id()
         self.store.create(job_id, spec)
         self.store.event(job_id, "state", state="queued")
-        self.work.enqueue([Item(job_id, kind=KIND, payload={"turns": len(spec.turns)})])
+        self.work.enqueue([Item(job_id, kind=spec.kind, payload={})])
         self._wake.notify()
         return job_id
 
@@ -123,8 +138,8 @@ class Runner:
 
     def listing(self) -> list[dict[str, object]]:
         return [
-            {"id": row.key, "state": FINAL.get(row.state, "running" if row.state is State.CLAIMED else "queued"), "attempts": row.attempts}
-            for row in self.work.rows(KIND)
+            {"id": row.key, "kind": row.kind, "state": FINAL.get(row.state, "running" if row.state is State.CLAIMED else "queued"), "attempts": row.attempts}
+            for row in self.work.rows()
         ]
 
     def status(self, job_id: str) -> Status | None:

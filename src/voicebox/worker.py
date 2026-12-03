@@ -1,4 +1,4 @@
-"""The child process of one job: renders its turns one by one and prints a JSON event per line."""
+"""The child process of one job: renders its turns one by one (speak) or transcribes its audio (transcribe); prints a JSON event per line."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ import sys
 from pathlib import Path
 
 from voicebox.renderers import Request, load
+from voicebox.spec import TranscribeSpec
 from voicebox.store import Store, default_home
+from voicebox.transcribers import transcribe
 
 
 def emit(kind: str, **fields: object) -> None:
@@ -24,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     store = Store(default_home())
     spec = store.spec(args.job_dir.name)
+    if isinstance(spec, TranscribeSpec):
+        return transcribe(store, args.job_dir, spec)
     renderer = load(args.renderer)
     for turn in spec.turns:
         ref = spec.refs[turn.voice]

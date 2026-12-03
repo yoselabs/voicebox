@@ -1,12 +1,14 @@
-"""The job a client submits: turns to speak, the reference voices they use, and settings."""
+"""The job a client submits: turns to speak (kind speak) or audio to transcribe (kind transcribe), and settings."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _SHA = re.compile(r"[0-9a-f]{64}")
+_EXT = re.compile(r"[a-z0-9]{1,5}")
 
 
 class SpecError(ValueError):
@@ -28,6 +30,7 @@ class Ref:
 
 @dataclass(frozen=True, slots=True)
 class Spec:
+    kind: ClassVar[str] = "speak"
     turns: tuple[Turn, ...]
     refs: dict[str, Ref]
     settings: dict[str, object] = field(default_factory=dict)
@@ -47,6 +50,7 @@ class Spec:
 
     def to_json(self) -> dict[str, object]:
         return {
+            "kind": self.kind,
             "turns": [{"id": t.id, "voice": t.voice, "text": t.text} for t in self.turns],
             "refs": {v: {"sha256": r.sha256, "transcript": r.transcript} for v, r in self.refs.items()},
             "settings": self.settings,
@@ -92,3 +96,45 @@ def _turns(raw: object, refs: dict[str, Ref]) -> tuple[Turn, ...]:
         message = "turn ids must be unique"
         raise SpecError(message)
     return tuple(turns)
+
+
+@dataclass(frozen=True, slots=True)
+class TranscribeSpec:
+    """Audio already uploaded under /refs/<sha256>; `ext` names its container (m4a, mp3, wav) for the decoder."""
+
+    kind: ClassVar[str] = "transcribe"
+    sha256: str
+    ext: str
+    diarize: bool = False
+    settings: dict[str, object] = field(default_factory=dict)
+
+    @classmethod
+    def parse(cls, raw: dict[str, object]) -> TranscribeSpec:
+        audio = raw.get("audio")
+        sha = audio.get("sha256") if isinstance(audio, dict) else None
+        ext = audio.get("ext", "wav") if isinstance(audio, dict) else None
+        if not isinstance(sha, str) or not _SHA.fullmatch(sha) or not isinstance(ext, str) or not _EXT.fullmatch(ext):
+            message = "audio needs a 64-hex sha256 and an ext like wav, m4a, mp3"
+            raise SpecError(message)
+        diarize = raw.get("diarize", False)
+        settings = raw.get("settings", {})
+        if not isinstance(diarize, bool) or not isinstance(settings, dict):
+            message = "diarize must be true or false and settings an object"
+            raise SpecError(message)
+        return cls(sha, ext, diarize, settings)
+
+    def to_json(self) -> dict[str, object]:
+        return {"kind": self.kind, "audio": {"sha256": self.sha256, "ext": self.ext}, "diarize": self.diarize, "settings": self.settings}
+
+
+Job = Spec | TranscribeSpec
+
+
+def parse_job(raw: object) -> Job:
+    """A speak job (the default kind) or a transcribe job, by the `kind` field."""
+    if isinstance(raw, dict) and raw.get("kind") == "transcribe":
+        return TranscribeSpec.parse(raw)
+    if isinstance(raw, dict) and raw.get("kind", "speak") != "speak":
+        message = f"kind {raw['kind']!r} is not speak or transcribe"
+        raise SpecError(message)
+    return Spec.parse(raw)

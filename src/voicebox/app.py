@@ -11,12 +11,13 @@ from typing import TYPE_CHECKING
 
 import asgi_token_gate as tg
 from starlette.applications import Starlette
-from starlette.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.routing import Route
 
 from voicebox.runner import FINAL, Runner
-from voicebox.spec import Spec, SpecError
+from voicebox.spec import SpecError, TranscribeSpec, parse_job
 from voicebox.store import BadRefError, Store
+from voicebox.view import agent_view
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Callable
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from starlette.responses import Response
     from starlette.types import ASGIApp
 
-MAX_REF_BYTES = 64 * 2**20
+MAX_REF_BYTES = 1024 * 2**20  # audio to transcribe goes up as a ref too
 POLL = 0.2
 NOT_FOUND = {"error": "not found"}
 
@@ -44,7 +45,14 @@ class Api:
     async def health(self, _: Request) -> Response:
         free = round(shutil.disk_usage(self.store.home).free / 1e9, 1)
         return JSONResponse(
-            {"host": socket.gethostname(), "slots": self.runner.slots, "running": self.runner.running, "queued": self.runner.queued, "disk_free_gb": free}
+            {
+                "host": socket.gethostname(),
+                "slots": self.runner.lanes["speak"],
+                "lanes": self.runner.lanes,
+                "running": self.runner.running,
+                "queued": self.runner.queued,
+                "disk_free_gb": free,
+            }
         )
 
     async def ref_head(self, request: Request) -> Response:
@@ -62,12 +70,13 @@ class Api:
 
     async def submit(self, request: Request) -> Response:
         try:
-            spec = Spec.parse(await request.json())
+            spec = parse_job(await request.json())
         except (SpecError, ValueError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
-        missing = sorted({r.sha256 for r in spec.refs.values() if not self.store.has_ref(r.sha256)})
+        needed = {spec.sha256} if isinstance(spec, TranscribeSpec) else {r.sha256 for r in spec.refs.values()}
+        missing = sorted(sha for sha in needed if not self.store.has_ref(sha))
         if missing:
-            return JSONResponse({"error": "reference voices not uploaded", "missing": missing}, status_code=409)
+            return JSONResponse({"error": "reference voices or audio not uploaded", "missing": missing}, status_code=409)
         job_id = self.runner.submit(spec)
         return JSONResponse({"id": job_id}, status_code=202)
 
@@ -103,6 +112,11 @@ class Api:
         assert st is not None  # noqa: S101 - exists() just said so
         if st.state != "done":
             return JSONResponse({"error": "not done", "state": st.state}, status_code=409)
+        if isinstance(self.store.spec(job_id), TranscribeSpec):
+            transcript = self.store.transcript(job_id)
+            if request.query_params.get("format") == "json":
+                return JSONResponse(transcript.to_json())
+            return PlainTextResponse(agent_view(transcript), media_type="text/markdown; charset=utf-8")
         return FileResponse(self.store.pack(job_id, st.turns), media_type="application/gzip")
 
     async def cancel(self, request: Request) -> Response:
@@ -112,8 +126,17 @@ class Api:
         return JSONResponse({"state": self.runner.cancel(job_id)}, status_code=202)
 
 
-def build(store: Store, token: str, command: Callable[[Path], list[str]], *, jobs: int = 1, retry: RetryPolicy, env: dict[str, str] | None = None) -> ASGIApp:
-    runner = Runner(store, command, jobs=jobs, retry=retry, env=env)
+def build(
+    store: Store,
+    token: str,
+    command: Callable[[Path], list[str]],
+    *,
+    jobs: int = 1,
+    transcribe_jobs: int = 2,
+    retry: RetryPolicy,
+    env: dict[str, str] | None = None,
+) -> ASGIApp:
+    runner = Runner(store, command, jobs=jobs, transcribe_jobs=transcribe_jobs, retry=retry, env=env)
     api = Api(store, runner)
 
     @contextlib.asynccontextmanager

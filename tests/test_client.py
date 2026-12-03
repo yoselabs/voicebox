@@ -31,6 +31,8 @@ TOKEN = "t0ken"  # noqa: S105
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     home = tmp_path / "home"
     monkeypatch.setenv("VOICEBOX_HOME", str(home))
+    monkeypatch.setenv("VOICEBOX_TRANSCRIBER", "fake")
+    monkeypatch.setenv("HOME", str(tmp_path))
     app = build(Store(home), TOKEN, worker_command("fake"), retry=NoRetry(), env=dict(os.environ))
     config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     srv = uvicorn.Server(config)
@@ -122,3 +124,14 @@ def test_scripts_run_directly_with_help(script: str) -> None:
     done = subprocess.run([sys.executable, script, "--help"], capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "usage" in done.stdout
+
+
+def test_transcribe_returns_the_agent_text_or_the_json(server: str, tmp_path: Path) -> None:
+    audio = tmp_path / "talk.m4a"
+    audio.write_bytes(b"not-really-m4a")
+    client = Client(server, TOKEN)
+    seen: list[str] = []
+    text = client.transcribe(audio, diarize=True, on_event=lambda e: seen.append(str(e["kind"])))
+    assert "[00:00] S1: w0 w1 w2" in text
+    assert "transcript" in seen
+    assert len(json.loads(client.transcribe(audio, json_result=True))["words"]) == 6

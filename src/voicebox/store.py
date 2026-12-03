@@ -12,9 +12,10 @@ import uuid
 from pathlib import Path
 
 import jsonl_log as jl
+from any_stt import Transcript
 from atomic_io import atomic_write_bytes, atomic_write_json
 
-from voicebox.spec import Spec
+from voicebox.spec import Job, parse_job
 
 KEEP_SECONDS = 3 * 86400
 
@@ -49,12 +50,12 @@ class Store:
     def job_dir(self, job_id: str) -> Path:
         return self.jobs / job_id
 
-    def create(self, job_id: str, spec: Spec) -> None:
+    def create(self, job_id: str, spec: Job) -> None:
         (self.job_dir(job_id) / "clips").mkdir(parents=True)
         atomic_write_json(self.job_dir(job_id) / "job.json", spec.to_json(), fsync=False)
 
-    def spec(self, job_id: str) -> Spec:
-        return Spec.parse(json.loads((self.job_dir(job_id) / "job.json").read_text()))
+    def spec(self, job_id: str) -> Job:
+        return parse_job(json.loads((self.job_dir(job_id) / "job.json").read_text()))
 
     def events(self, job_id: str) -> jl.Jsonl:
         return jl.Jsonl(self.job_dir(job_id) / "events.ndjson")
@@ -64,6 +65,9 @@ class Store:
 
     def clip(self, job_id: str, turn_id: str) -> Path:
         return self.job_dir(job_id) / "clips" / f"{turn_id}.wav"
+
+    def transcript(self, job_id: str) -> Transcript:
+        return Transcript.load(self.job_dir(job_id) / "transcript.json")
 
     def pack(self, job_id: str, turns: dict[str, str]) -> Path:
         """result.tar.gz: every finished clip plus manifest.json."""

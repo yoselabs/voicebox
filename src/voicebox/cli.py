@@ -32,6 +32,12 @@ def _render(args: argparse.Namespace) -> int:
     return 0
 
 
+def _transcribe(args: argparse.Namespace) -> int:
+    text = _client(args).transcribe(Path(args.audio), diarize=args.diarize, json_result=args.json, on_event=_show)
+    sys.stdout.write(text)
+    return 0
+
+
 def _simple(args: argparse.Namespace) -> int:
     client = _client(args)
     result = {"health": client.health, "jobs": client.jobs}.get(args.cmd)
@@ -49,6 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("job")
     render.add_argument("--out", required=True)
     render.set_defaults(run=_render)
+    stt = sub.add_parser("transcribe", help="audio file in, agent text out: [MM:SS] S1: text per speaker per minute")
+    stt.add_argument("audio")
+    stt.add_argument("--diarize", action="store_true", help="label who speaks (S1, S2, ...)")
+    stt.add_argument("--json", action="store_true", help="the full transcript (every word with times) instead of the text")
+    stt.set_defaults(run=_transcribe)
     for name in ("health", "jobs"):
         sub.add_parser(name).set_defaults(run=_simple)
     for name in ("status", "cancel"):

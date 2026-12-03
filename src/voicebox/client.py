@@ -84,6 +84,24 @@ class Client:
         body = {"turns": turns, "refs": refs, "settings": settings or {}}
         return str(self._json("POST", "/jobs", json_body=body)["id"])
 
+    def transcribe(self, audio: Path, *, diarize: bool = False, json_result: bool = False, on_event: Callable[[dict[str, object]], None] | None = None) -> str:
+        """Upload `audio` (any container the decoder reads), wait, and return the agent text, or the full transcript JSON text with `json_result`."""
+        body = {"kind": "transcribe", "audio": {"sha256": self.upload(audio), "ext": audio.suffix.lstrip(".").lower() or "wav"}, "diarize": diarize}
+        job_id = str(self._json("POST", "/jobs", json_body=body)["id"])
+        try:
+            for event in self.events(job_id):
+                if on_event is not None:
+                    on_event(event)
+        except BaseException:
+            self.cancel(job_id)
+            raise
+        final = self.state(job_id)
+        if final["state"] != "done":
+            message = f"job {job_id} ended {final['state']}: {final.get('error')}"
+            raise ServerError(message)
+        with self._call("GET", f"/jobs/{job_id}/result" + ("?format=json" if json_result else ""), timeout=300) as resp:
+            return resp.read().decode()
+
     def events(self, job_id: str) -> Iterator[dict[str, object]]:
         """The job's events, live, until it reaches a final state."""
         with self._call("GET", f"/jobs/{job_id}/events", timeout=3600) as resp:
