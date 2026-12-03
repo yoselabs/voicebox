@@ -150,11 +150,6 @@ version = "0.3.0"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fapp-dirs&tag=any-tts-v0.2.0#23f478bfbaabedf664ef9ce3cc10020692b04316" }
 
 [[package]]
-name = "asgi-token-gate"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=any-tts-v0.2.0#23f478bfbaabedf664ef9ce3cc10020692b04316" }
-
-[[package]]
 name = "async-scope"
 version = "0.4.1"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=any-tts-v0.2.0#23f478bfbaabedf664ef9ce3cc10020692b04316" }
@@ -2906,7 +2901,7 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fverb
 
 [[package]]
 name = "voicebox"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -2914,7 +2909,6 @@ server = [
     { name = "any-stt" },
     { name = "any-tts", extra = ["fish", "whisper"] },
     { name = "any-work" },
-    { name = "asgi-token-gate" },
     { name = "atomic-io" },
     { name = "jsonl-log" },
     { name = "numpy" },
@@ -2950,7 +2944,6 @@ requires-dist = [
     { name = "any-stt", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-stt&tag=any-tts-v0.2.0" },
     { name = "any-tts", extras = ["fish", "whisper"], marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-tts&tag=any-tts-v0.2.0" },
     { name = "any-work", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-work&tag=any-tts-v0.2.0" },
-    { name = "asgi-token-gate", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=any-tts-v0.2.0" },
     { name = "atomic-io", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=any-tts-v0.2.0" },
     { name = "jsonl-log", marker = "extra == 'server'", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fjsonl-log&tag=any-tts-v0.2.0" },
     { name = "numpy", marker = "extra == 'server'" },

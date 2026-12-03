@@ -1,4 +1,4 @@
-"""The HTTP surface: submit, list, status, live events, clips, cancel, health. Starlette behind one token."""
+"""The HTTP surface: submit, list, status, live events, clips, cancel, health. Starlette, no auth (the host is the boundary)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import shutil
 import socket
 from typing import TYPE_CHECKING
 
-import asgi_token_gate as tg
 from starlette.applications import Starlette
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.routing import Route
@@ -127,7 +126,6 @@ class Api:
 
 def build(
     store: Store,
-    token: str,
     command: Callable[[Path], list[str]],
     *,
     jobs: int = 1,
@@ -157,7 +155,7 @@ def build(
         Route("/jobs/{job_id}/clips/{turn}.wav", api.clip),
         Route("/jobs/{job_id}/result", api.result),
     ]
-    return tg.StaticTokenGate(Starlette(routes=routes, lifespan=lifespan), token, header="X-Token")
+    return Starlette(routes=routes, lifespan=lifespan)
 
 
 async def follow(store: Store, runner: Runner, job_id: str) -> AsyncIterator[bytes]:

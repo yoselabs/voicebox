@@ -30,13 +30,12 @@ class Voice:
 
 
 class Client:
-    def __init__(self, url: str, token: str, *, timeout: float = 60) -> None:
+    def __init__(self, url: str, *, timeout: float = 60) -> None:
         self.url = url.rstrip("/")
-        self.token = token
         self.timeout = timeout
 
     def _call(self, method: str, path: str, *, body: bytes | None = None, json_body: object = None, timeout: float | None = None) -> HTTPResponse:
-        headers = {"X-Token": self.token}
+        headers: dict[str, str] = {}
         if json_body is not None:
             body = json.dumps(json_body, ensure_ascii=False).encode()
             headers["Content-Type"] = "application/json"

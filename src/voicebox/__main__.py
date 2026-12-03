@@ -6,7 +6,6 @@ import argparse
 import os
 from pathlib import Path
 
-import asgi_token_gate as tg
 import uvicorn
 from any_work import Exponential, NoRetry, RetryPolicy
 
@@ -22,7 +21,7 @@ def retry_policy(retries: int, seconds: float) -> RetryPolicy:
 def main(argv: list[str] | None = None) -> None:
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="voicebox-server", description=__doc__)
-    parser.add_argument("--home", type=Path, default=default_home(), help="state folder: jobs, reference voices, token (default ~/voicebox)")
+    parser.add_argument("--home", type=Path, default=default_home(), help="state folder: jobs, reference voices (default ~/voicebox)")
     parser.add_argument("--host", default=env("VOICEBOX_HOST", "0.0.0.0"), help="address to listen on")  # noqa: S104
     parser.add_argument("--port", type=int, default=int(env("VOICEBOX_PORT", "8790")))
     parser.add_argument("--renderer", default=env("VOICEBOX_RENDERER", "drama3"), help="drama3 (the model) or fake (a tone, for tests)")
@@ -33,9 +32,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     os.environ["VOICEBOX_HOME"] = str(args.home)  # the worker children read it
     store = Store(args.home)
-    token = tg.stable_token(args.home / "token")
     app = build(
-        store, token, worker_command(args.renderer), jobs=args.jobs, transcribe_jobs=args.transcribe_jobs, retry=retry_policy(args.retries, args.retry_seconds)
+        store, worker_command(args.renderer), jobs=args.jobs, transcribe_jobs=args.transcribe_jobs, retry=retry_policy(args.retries, args.retry_seconds)
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 

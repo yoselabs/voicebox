@@ -14,7 +14,7 @@ Canonical agent instructions file (no `CLAUDE.md`). Blueprint: the shelf's stand
 
 - Python 3.12, uv, Starlette + uvicorn (plain ASGI; no FastAPI, no pydantic).
 - Shelf packages by git tag: `any-work` (queue rows), `any-lease` (slots by cost), `any-proc` (child
-  process, timeout, kill), `asgi-token-gate` (the `X-Token` check), `atomic-io`, `app-dirs`.
+  process, timeout, kill), `atomic-io`, `app-dirs`.
 - Source in `src/voicebox/`, tests in `tests/`. Tests drive the server over a real socket with a fake renderer.
 
 ## API (target)

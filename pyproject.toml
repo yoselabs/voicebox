@@ -1,6 +1,6 @@
 [project]
 name = "voicebox"
-version = "0.5.0"
+version = "0.6.0"
 description = "Render queue for Apple Silicon speech synthesis (Fish Drama 3 on MLX): submit, status, cancel, live log."
 requires-python = ">=3.12"
 dependencies = []
@@ -16,7 +16,6 @@ server = [
     "any-work",
     "jsonl-log",
     "atomic-io",
-    "asgi-token-gate",
 ]
 
 [project.scripts]
@@ -88,7 +87,6 @@ atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "any-tts-v0.2.0" }
 any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "any-tts-v0.2.0" }
 stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "any-tts-v0.2.0" }
-asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "any-tts-v0.2.0" }
 gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "any-tts-v0.2.0" }
 gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "any-tts-v0.2.0" }
 blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "any-tts-v0.2.0" }

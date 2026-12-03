@@ -1,4 +1,4 @@
-"""`voicebox`: talk to a server from the shell. URL and token come from --url/--token or VOICEBOX and VOICEBOX_TOKEN."""
+"""`voicebox`: talk to a server from the shell. The URL comes from --url or VOICEBOX."""
 
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ from voicebox.client import Client, Voice
 
 def _client(args: argparse.Namespace) -> Client:
     url = args.url or os.environ.get("VOICEBOX")
-    token = args.token or os.environ.get("VOICEBOX_TOKEN")
-    if not url or not token:
-        sys.exit("set --url and --token, or VOICEBOX and VOICEBOX_TOKEN")
-    return Client(url, token)
+    if not url:
+        sys.exit("set --url or VOICEBOX")
+    return Client(url)
 
 
 def _show(event: dict[str, object]) -> None:
@@ -49,7 +48,6 @@ def _simple(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="voicebox", description=__doc__)
     parser.add_argument("--url")
-    parser.add_argument("--token")
     sub = parser.add_subparsers(dest="cmd", required=True)
     render = sub.add_parser("render", help="render a job file: {turns, voices: {name: {wav, transcript}}, settings}")
     render.add_argument("job")

@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-TOKEN = "t0ken"  # noqa: S105
+
 REF = b"RIFF-not-really-a-wav"
 SHA = hashlib.sha256(REF).hexdigest()
 
@@ -43,8 +43,8 @@ def job(*texts: str, delay: float = 0) -> dict[str, object]:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
     store = Store(tmp_path)
-    app = build(store, TOKEN, worker_command("fake"), jobs=1, retry=NoRetry(), env=dict(os.environ))
-    with TestClient(app, headers={"X-Token": TOKEN}) as c:
+    app = build(store, worker_command("fake"), jobs=1, retry=NoRetry(), env=dict(os.environ))
+    with TestClient(app) as c:
         c.put(f"/refs/{SHA}", content=REF)
         yield c
 
@@ -58,13 +58,6 @@ def wait_for(client: TestClient, job_id: str, states: set[str], timeout: float =
         time.sleep(0.05)
     message = f"job {job_id} never reached {states}"
     raise AssertionError(message)
-
-
-def test_bad_token_is_refused(tmp_path: Path) -> None:
-    app = build(Store(tmp_path), TOKEN, worker_command("fake"), retry=NoRetry())
-    with TestClient(app) as c:
-        assert c.get("/health").status_code == 401
-        assert c.get("/health", headers={"X-Token": "nope"}).status_code == 401
 
 
 def test_health(client: TestClient) -> None:
@@ -149,8 +142,8 @@ def test_cancel_queued_job_never_runs(client: TestClient) -> None:
 
 def test_failed_worker_reports_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
-    app = build(Store(tmp_path), TOKEN, worker_command("nonesuch"), retry=NoRetry(), env=dict(os.environ))
-    with TestClient(app, headers={"X-Token": TOKEN}) as c:
+    app = build(Store(tmp_path), worker_command("nonesuch"), retry=NoRetry(), env=dict(os.environ))
+    with TestClient(app) as c:
         c.put(f"/refs/{SHA}", content=REF)
         job_id = c.post("/jobs", json=job("x")).json()["id"]
         state = wait_for(c, job_id, {"failed"})
@@ -176,8 +169,8 @@ def test_listing_shows_every_job(client: TestClient) -> None:
 
 def test_failed_job_is_tried_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
-    app = build(Store(tmp_path), TOKEN, worker_command("nonesuch"), retry=Fixed(max_attempts=2, seconds=0.1), env=dict(os.environ))
-    with TestClient(app, headers={"X-Token": TOKEN}) as c:
+    app = build(Store(tmp_path), worker_command("nonesuch"), retry=Fixed(max_attempts=2, seconds=0.1), env=dict(os.environ))
+    with TestClient(app) as c:
         c.put(f"/refs/{SHA}", content=REF)
         job_id = c.post("/jobs", json=job("x")).json()["id"]
         wait_for(c, job_id, {"failed"})

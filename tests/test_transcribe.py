@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-TOKEN = "t0ken"  # noqa: S105
+
 AUDIO = b"not-really-m4a"
 SHA = hashlib.sha256(AUDIO).hexdigest()
 
@@ -30,8 +30,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setenv("VOICEBOX_HOME", str(tmp_path))
     monkeypatch.setenv("VOICEBOX_TRANSCRIBER", "fake")
     monkeypatch.setenv("HOME", str(tmp_path))
-    app = build(Store(tmp_path), TOKEN, worker_command("fake"), jobs=1, transcribe_jobs=2, retry=NoRetry(), env=dict(os.environ))
-    with TestClient(app, headers={"X-Token": TOKEN}) as c:
+    app = build(Store(tmp_path), worker_command("fake"), jobs=1, transcribe_jobs=2, retry=NoRetry(), env=dict(os.environ))
+    with TestClient(app) as c:
         c.put(f"/refs/{SHA}", content=AUDIO)
         yield c
 
